@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { useData } from "@/components/DataProvider";
 import { Card, Empty, OrderBadge, PageHeader, PayBadge, Stat } from "@/components/ui";
 import { SERVICE_COLORS, SERVICES } from "@/lib/constants";
-import { fmtDate, isOverdue, money, monthLabel, orderMoney, todayISO } from "@/lib/utils";
+import { fmtDate, isOverdue, money, monthLabel, orderMoney, splitServices, todayISO } from "@/lib/utils";
 
 export default function Dashboard() {
   const { clients, orders, payments, loading, error } = useData();
@@ -31,14 +31,20 @@ export default function Dashboard() {
       months.push(`${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}`);
     }
     const svc = (s: string) => (SERVICES.includes(s) ? s : "Other");
+    // An order with several services counts its price split equally between them.
+    const shares = (o: { service: string; price: number }) => {
+      const list = splitServices(o.service).map(svc);
+      const n = list.length || 1;
+      return (list.length ? list : ["Other"]).map((s) => ({ s, v: o.price / n }));
+    };
     const chart = months.map((m) => {
       const by: Record<string, number> = {};
-      active.filter((o) => o.order_date.startsWith(m)).forEach((o) => (by[svc(o.service)] = (by[svc(o.service)] || 0) + o.price));
+      active.filter((o) => o.order_date.startsWith(m)).forEach((o) => shares(o).forEach((x) => (by[x.s] = (by[x.s] || 0) + x.v)));
       return { m, by, total: Object.values(by).reduce((a, b) => a + b, 0) };
     });
     const max = Math.max(1, ...chart.map((c) => c.total));
 
-    const bySvc = SERVICES.map((s) => ({ s, v: active.filter((o) => svc(o.service) === s).reduce((a, o) => a + o.price, 0) }))
+    const bySvc = SERVICES.map((s) => ({ s, v: active.reduce((a, o) => a + shares(o).filter((x) => x.s === s).reduce((b, x) => b + x.v, 0), 0) }))
       .filter((x) => x.v > 0)
       .sort((a, b) => b.v - a.v);
 
@@ -108,7 +114,7 @@ export default function Dashboard() {
           </div>
           {d.bySvc.length > 0 && (
             <div className="mt-6 space-y-2.5">
-              <div className="text-xs font-medium text-slate-500">All-time by service</div>
+              <div className="text-xs font-medium text-slate-500">All-time by service <span className="font-normal">(orders with 2 services are split equally)</span></div>
               {d.bySvc.map((x) => (
                 <div key={x.s} className="grid grid-cols-[8.5rem_minmax(0,1fr)_auto] items-center gap-3 text-sm">
                   <span className="truncate">{x.s}</span>
