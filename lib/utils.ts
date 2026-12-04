@@ -121,3 +121,16 @@ export function normDate(s: string): string | null {
 export function parseAmount(s: string) {
   return Number(String(s || "").replace(/[^0-9.-]/g, "")) || 0;
 }
+
+/* ---------- services ----------
+   One order can have several services. They are saved in the same
+   "service" column, joined with " + ", e.g. "Lead Generation + Cold Calling". */
+export const SERVICE_SEP = " + ";
+
+export function splitServices(s: string | null | undefined): string[] {
+  return (s || "").split("+").map((x) => x.trim()).filter(Boolean);
+}
+
+export function joinServices(list: string[]): string {
+  return list.join(SERVICE_SEP);
+}
