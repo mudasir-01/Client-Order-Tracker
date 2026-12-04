@@ -6,7 +6,7 @@ import { useData } from "@/components/DataProvider";
 import { Card, Empty, OrderBadge, PageHeader, PayBadge, inputCls } from "@/components/ui";
 import { SERVICES } from "@/lib/constants";
 import type { OrderStatus, PaymentState } from "@/lib/types";
-import { fmtDate, isOverdue, money, orderMoney } from "@/lib/utils";
+import { fmtDate, isOverdue, money, orderMoney, splitServices } from "@/lib/utils";
 
 const TABS: { v: "" | OrderStatus; l: string }[] = [
   { v: "", l: "All" },
@@ -30,7 +30,7 @@ export default function OrdersPage() {
       .filter(({ o, c, m }) => {
         if (tab && o.status !== tab) return false;
         if (pay && m.state !== pay) return false;
-        if (svc && o.service !== svc) return false;
+        if (svc && !splitServices(o.service).includes(svc)) return false;
         if (q) {
           const hay = `${o.order_no} ${c?.name} ${c?.email} ${c?.phone} ${o.service} ${o.details} ${o.notes}`.toLowerCase();
           if (!hay.includes(q.toLowerCase())) return false;
@@ -67,7 +67,7 @@ export default function OrdersPage() {
         </select>
         <select className={inputCls} value={svc} onChange={(e) => setSvc(e.target.value)}>
           <option value="">All services</option>
-          {[...new Set([...SERVICES, ...orders.map((o) => o.service)])].map((s) => <option key={s}>{s}</option>)}
+          {[...new Set([...SERVICES, ...orders.flatMap((o) => splitServices(o.service))])].map((s) => <option key={s}>{s}</option>)}
         </select>
       </div>
 
