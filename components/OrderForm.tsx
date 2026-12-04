@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { PAYMENT_METHODS, SERVICES } from "@/lib/constants";
 import type { Order, OrderStatus } from "@/lib/types";
-import { money, orderMoney, todayISO } from "@/lib/utils";
+import { joinServices, money, orderMoney, splitServices, todayISO } from "@/lib/utils";
 import { useData } from "./DataProvider";
 import { Button, Field, Modal, PayBadge, inputCls } from "./ui";
 
@@ -16,7 +16,6 @@ export default function OrderForm({ order, defaultClientId, onClose }: { order?:
   const [clientId, setClientId] = useState(order?.client_id ?? defaultClientId ?? (sorted[0]?.id || "__new"));
   const [nc, setNc] = useState({ name: "", email: "", phone: "" });
   const [f, setF] = useState({
-    service: order?.service ?? SERVICES[0],
     details: order?.details ?? "",
     price: order ? String(order.price) : "",
     status: (order?.status ?? "pending") as OrderStatus,
@@ -24,6 +23,9 @@ export default function OrderForm({ order, defaultClientId, onClose }: { order?:
     due_date: order?.due_date ?? "",
     notes: order?.notes ?? "",
   });
+  const [services, setServices] = useState<string[]>(order ? splitServices(order.service) : [SERVICES[0]]);
+  const toggleService = (s: string) =>
+    setServices((cur) => (cur.includes(s) ? cur.filter((x) => x !== s) : [...cur, s]));
   // first payment (new orders only)
   const [payMode, setPayMode] = useState<PayMode>("none");
   const [pay, setPay] = useState({ amount: "", method: PAYMENT_METHODS[0], reference: "" });
@@ -43,6 +45,7 @@ export default function OrderForm({ order, defaultClientId, onClose }: { order?:
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setErr("");
+    if (services.length === 0) return setErr("Choose at least one service.");
     if (payMode !== "none" && firstAmt <= 0) return setErr("Enter the amount the client paid, or choose “No payment yet”.");
     if (firstAmt > price && price > 0) return setErr("Payment is more than the order price.");
     setBusy(true);
@@ -55,7 +58,7 @@ export default function OrderForm({ order, defaultClientId, onClose }: { order?:
     }
     const body = {
       client_id: cid,
-      service: f.service,
+      service: joinServices(SERVICES.filter((s) => services.includes(s)).concat(services.filter((s) => !SERVICES.includes(s)))),
       details: f.details || null,
       price,
       status: f.status,
@@ -113,11 +116,26 @@ export default function OrderForm({ order, defaultClientId, onClose }: { order?:
               <Field label="Phone"><input className={inputCls} value={nc.phone} onChange={(e) => setNc({ ...nc, phone: e.target.value })} /></Field>
             </div>
           )}
-          <Field label="Service *">
-            <select className={inputCls} value={f.service} onChange={set("service")}>
-              {[...new Set([...SERVICES, f.service])].map((s) => <option key={s}>{s}</option>)}
-            </select>
-          </Field>
+          <div className="sm:col-span-2">
+            <span className="mb-1 block text-xs font-medium text-slate-500">Services * (choose one or more)</span>
+            <div className="flex flex-wrap gap-2">
+              {[...new Set([...SERVICES, ...services])].map((s) => {
+                const on = services.includes(s);
+                return (
+                  <button
+                    type="button"
+                    key={s}
+                    onClick={() => toggleService(s)}
+                    aria-pressed={on}
+                    className={`inline-flex min-h-[40px] items-center gap-2 rounded-lg border px-3 text-sm font-medium transition ${on ? "border-brand-500 bg-brand-50 text-brand-700" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}
+                  >
+                    <span className={`grid h-4 w-4 place-items-center rounded border text-[10px] ${on ? "border-brand-600 bg-brand-600 text-white" : "border-slate-300"}`}>{on ? "✓" : ""}</span>
+                    {s}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
           <Field label="Order price (USD) *">
             <input type="number" min="0" step="0.01" inputMode="decimal" className={inputCls} value={f.price} onChange={set("price")} required />
           </Field>
