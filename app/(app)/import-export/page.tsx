@@ -6,7 +6,7 @@ import { Button, Card, PageHeader } from "@/components/ui";
 import { SERVICES } from "@/lib/constants";
 import { supabase } from "@/lib/supabase";
 import type { OrderStatus } from "@/lib/types";
-import { downloadFile, money, normDate, orderMoney, parseAmount, parseCSV, toCSV, todayISO } from "@/lib/utils";
+import { downloadFile, joinServices, money, normDate, orderMoney, parseAmount, parseCSV, toCSV, todayISO } from "@/lib/utils";
 
 const COLS: Record<string, string[]> = {
   name: ["name", "client", "client name", "customer"],
@@ -33,6 +33,11 @@ function matchSvc(s: string) {
   if (l.includes("cold") || l.includes("call")) return "Cold Calling";
   if (l.includes("appoint") || l.includes("setting")) return "Appointment Setting";
   return SERVICES.find((x) => x.toLowerCase() === l) ?? s.replace(/\b\w/g, (c) => c.toUpperCase());
+}
+// "Lead gen + cold calling", "Lead Gen / Cold Calling", "lead gen & calling" → both services
+function matchServices(s: string) {
+  const parts = s.split(/\s*(?:\+|\/|&|,|\band\b)\s*/i).map((x) => x.trim()).filter(Boolean);
+  return joinServices([...new Set((parts.length ? parts : [""]).map(matchSvc))]);
 }
 function matchStatus(s: string): OrderStatus {
   const l = s.toLowerCase();
@@ -94,7 +99,7 @@ export default function ImportExport() {
       }
       if (x.service || x.price) {
         const st = matchStatus(x.status);
-        const r = await supabase.from("orders").insert({ client_id: cid, service: matchSvc(x.service), price: x.price, status: st, order_date: x.orderDate ?? todayISO(), due_date: x.dueDate, completed_at: st === "completed" ? x.dueDate ?? x.orderDate ?? todayISO() : null, notes: x.notes || null }).select("id").single();
+        const r = await supabase.from("orders").insert({ client_id: cid, service: matchServices(x.service), price: x.price, status: st, order_date: x.orderDate ?? todayISO(), due_date: x.dueDate, completed_at: st === "completed" ? x.dueDate ?? x.orderDate ?? todayISO() : null, notes: x.notes || null }).select("id").single();
         if (r.error) { setMsg("Stopped: " + r.error.message); break; }
         if (x.paid > 0) await supabase.from("payments").insert({ order_id: r.data.id, amount: x.paid, status: "received", paid_on: x.orderDate ?? todayISO(), method: "Other", notes: "Imported" });
         no++;
@@ -148,7 +153,7 @@ export default function ImportExport() {
                 <table className="w-full text-sm">
                   <thead className="bg-slate-50 text-left text-xs text-slate-500"><tr><th className="px-3 py-2">Name</th><th className="px-3 py-2">Service</th><th className="px-3 py-2 text-right">Price</th><th className="px-3 py-2 text-right">Paid</th></tr></thead>
                   <tbody className="divide-y divide-slate-100">
-                    {rows.slice(0, 5).map((r, i) => <tr key={i}><td className="px-3 py-2">{r.name}</td><td className="px-3 py-2">{r.service && matchSvc(r.service)}</td><td className="px-3 py-2 text-right">{r.price ? money(r.price) : ""}</td><td className="px-3 py-2 text-right">{r.paid ? money(r.paid) : ""}</td></tr>)}
+                    {rows.slice(0, 5).map((r, i) => <tr key={i}><td className="px-3 py-2">{r.name}</td><td className="px-3 py-2">{r.service && matchServices(r.service)}</td><td className="px-3 py-2 text-right">{r.price ? money(r.price) : ""}</td><td className="px-3 py-2 text-right">{r.paid ? money(r.paid) : ""}</td></tr>)}
                   </tbody>
                 </table>
               </div>
